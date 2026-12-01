@@ -1,0 +1,14 @@
+name: reelring
+
+services:
+  api:
+    build: ./backend
+    ports: ["12600:12600"]
+    environment:
+      REELRING_DB: /data/reelring.db
+    volumes:
+      - ./data:/data
+  web:
+    build: ./frontend
+    ports: ["7600:80"]
+    depends_on: [api]
