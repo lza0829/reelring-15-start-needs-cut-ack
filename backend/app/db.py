@@ -63,7 +63,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
           camera_id INTEGER NOT NULL,
           segment_id INTEGER,
           result TEXT NOT NULL,
-          at TEXT NOT NULL
+          at TEXT NOT NULL,
+          acked_at TEXT
         );
         CREATE TABLE IF NOT EXISTS ring_rules (
           id INTEGER PRIMARY KEY,
@@ -72,3 +73,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    # 旧库补上核销时间列；NULL 表示这条掉电痕还没核销
+    cut_cols = {r["name"] for r in conn.execute("PRAGMA table_info(power_cuts)")}
+    if "acked_at" not in cut_cols:
+        conn.execute("ALTER TABLE power_cuts ADD COLUMN acked_at TEXT")

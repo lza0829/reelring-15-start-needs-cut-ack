@@ -26,6 +26,16 @@ export default function Power() {
     }
   };
 
+  const ack = async (id) => {
+    setErr("");
+    try {
+      await api(`/掉电/${id}/核销`, { method: "POST" });
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
   return (
     <section className="sheet">
       <h2>掉电</h2>
@@ -40,7 +50,7 @@ export default function Power() {
       {err && <p className="err">{err}</p>}
       <table>
         <thead>
-          <tr><th>机位</th><th>片段</th><th>结果</th><th>时间</th></tr>
+          <tr><th>机位</th><th>片段</th><th>结果</th><th>核销</th><th>时间</th><th></th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
@@ -48,7 +58,11 @@ export default function Power() {
               <td>{r.camera_name}</td>
               <td className="mono">{r.segment_id ?? "—"}</td>
               <td>{r.result}</td>
+              <td>{r.acked ? "已核销" : "未核销"}</td>
               <td className="mono">{r.at}</td>
+              <td className="row-actions">
+                {!r.acked && <button onClick={() => ack(r.id)}>核销</button>}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -1,4 +1,6 @@
 from __future__ import annotations
+import os
+import time
 from fastapi import HTTPException
 from app.services.common import now_iso, row_dict
 
@@ -63,10 +65,43 @@ def alloc_slot(conn, camera_id: int) -> int:
     return int(oldest["slot_no"])
 
 
+def unacked_cuts(conn, camera_id: int):
+    return conn.execute(
+        "SELECT * FROM power_cuts WHERE camera_id=? AND acked_at IS NULL ORDER BY id",
+        (camera_id,),
+    ).fetchall()
+
+
 def start_rec(conn, camera_id: int):
     camera(conn, camera_id)
+    # 门槛是「先核销」：这台还有没核销的掉电痕时，不许把空洞改回写入中冒充没掉过电
+    pending = unacked_cuts(conn, camera_id)
+    if pending:
+        raise HTTPException(
+            409,
+            f"还有 {len(pending)} 条未核销的掉电痕，先核销再开录",
+        )
     conn.execute("UPDATE cameras SET rec_state='录制中' WHERE id=?", (camera_id,))
     return row_dict(camera(conn, camera_id))
+
+
+def ack_power_cut(conn, cut_id: int):
+    cut = conn.execute("SELECT * FROM power_cuts WHERE id=?", (cut_id,)).fetchone()
+    if not cut:
+        raise HTTPException(404, "没有这条掉电痕")
+    if cut["acked_at"] is not None:
+        return row_dict(cut)
+    camera(conn, int(cut["camera_id"]))
+    conn.execute("UPDATE power_cuts SET acked_at=? WHERE id=?", (now_iso(), cut_id))
+    # 测试用：核销到痕已消、事务还没提交时钉住，等进程被掐断
+    if os.environ.get("REELRING_ACK_FAULT") == "hold":
+        marker = os.environ.get("REELRING_ACK_FAULT_MARKER")
+        if marker:
+            open(marker, "w").close()
+        while True:
+            time.sleep(0.05)
+    # 核销只消这条痕的未核销状态，不动空洞片段和圆盘上的槽
+    return row_dict(conn.execute("SELECT * FROM power_cuts WHERE id=?", (cut_id,)).fetchone())
 
 
 def stop_rec(conn, camera_id: int):
